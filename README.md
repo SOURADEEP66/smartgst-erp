@@ -28,16 +28,6 @@ The app is multi-tenant: each registered business gets its own isolated set of p
 
 ---
 
-## Screenshots
-
-> _Add screenshots here before sharing the repo — Dashboard, Create Invoice, Products page._
-
-| Dashboard | Create Invoice |
-|---|---|
-| _screenshot placeholder_ | _screenshot placeholder_ |
-
----
-
 ## Tech Stack
 
 **Frontend**

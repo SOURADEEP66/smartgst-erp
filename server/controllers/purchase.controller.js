@@ -11,7 +11,10 @@ const createPurchase = async (req, res) => {
       return res.status(400).json({ error: 'vendor_id, purchase_date, and at least one item are required' });
     }
 
-    const [vendorRows] = await connection.query('SELECT * FROM vendors WHERE id = ?', [vendor_id]);
+    const [vendorRows] = await connection.query(
+      'SELECT * FROM vendors WHERE id = ? AND user_id = ?',
+      [vendor_id, req.user.id]
+    );
     if (vendorRows.length === 0) {
       connection.release();
       return res.status(404).json({ error: 'Vendor not found' });
@@ -25,7 +28,10 @@ const createPurchase = async (req, res) => {
     for (const item of items) {
       const { product_id, qty, rate, discount = 0, gst_rate } = item;
 
-      const [productRows] = await connection.query('SELECT * FROM products WHERE id = ?', [product_id]);
+      const [productRows] = await connection.query(
+        'SELECT * FROM products WHERE id = ? AND user_id = ?',
+        [product_id, req.user.id]
+      );
       if (productRows.length === 0) {
         throw new Error(`Product with id ${product_id} not found`);
       }
@@ -44,15 +50,18 @@ const createPurchase = async (req, res) => {
       totalAmount += total;
 
       // Increase stock (opposite of invoice logic)
-      await connection.query('UPDATE products SET stock_qty = stock_qty + ? WHERE id = ?', [qty, product_id]);
+      await connection.query(
+        'UPDATE products SET stock_qty = stock_qty + ? WHERE id = ? AND user_id = ?',
+        [qty, product_id, req.user.id]
+      );
     }
 
     const purchaseNo = `PUR-${Date.now()}`;
 
     const [purchaseResult] = await connection.query(
-      `INSERT INTO purchases (vendor_id, purchase_no, purchase_date, total_taxable, total_tax, total_amount)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [vendor_id, purchaseNo, purchase_date, round2(totalTaxable), round2(totalTax), round2(totalAmount)]
+      `INSERT INTO purchases (vendor_id, purchase_no, purchase_date, total_taxable, total_tax, total_amount, user_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [vendor_id, purchaseNo, purchase_date, round2(totalTaxable), round2(totalTax), round2(totalAmount), req.user.id]
     );
 
     const purchaseId = purchaseResult.insertId;
@@ -88,7 +97,9 @@ const getAllPurchases = async (req, res) => {
     const [rows] = await pool.query(
       `SELECT purchases.*, vendors.name AS vendor_name 
        FROM purchases JOIN vendors ON purchases.vendor_id = vendors.id
-       ORDER BY purchases.created_at DESC`
+       WHERE purchases.user_id = ?
+       ORDER BY purchases.created_at DESC`,
+      [req.user.id]
     );
     res.json(rows);
   } catch (err) {
@@ -103,8 +114,8 @@ const getPurchaseById = async (req, res) => {
     const [purchaseRows] = await pool.query(
       `SELECT purchases.*, vendors.name AS vendor_name 
        FROM purchases JOIN vendors ON purchases.vendor_id = vendors.id
-       WHERE purchases.id = ?`,
-      [id]
+       WHERE purchases.id = ? AND purchases.user_id = ?`,
+      [id, req.user.id]
     );
     if (purchaseRows.length === 0) {
       return res.status(404).json({ error: 'Purchase not found' });
